@@ -73,14 +73,22 @@ footer{margin:18px 0 8px;font-size:.85rem;letter-spacing:.3px;opacity:.75}footer
 #full{position:fixed;top:8px;right:8px;z-index:8;margin:0;padding:7px;line-height:0}
 main{padding-top:46px}
 :fullscreen{background:#171433;overflow:auto}
+#joinrow{display:flex;gap:10px}
+#code{flex:1;min-width:0;font:700 1.5rem monospace;letter-spacing:4px;text-align:center;text-transform:uppercase;border-radius:12px;border:2px solid #5a52a0;background:#241f4a;color:#fff;padding:8px}
+#joinbtn{background:#f6b800;color:#241f4a;font-weight:700;border-color:#8a5f00;margin:0;padding:8px 22px}
+#room{background:#241f4a;border-radius:14px;padding:8px;margin:8px 0}
+#room small{display:block;opacity:.75}
+#roomcode{display:block;font:700 2.2rem monospace;letter-spacing:6px;color:#ffd54a;user-select:all}
 </style></head><body><button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 <main>
 <h1>Ludo Power Clash</h1>
 <section id="menu">
 <svg class="logo" role="img" aria-label="Ludo Power Clash" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 228'><svg x='105' y='2' width='110' height='110' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect x='4' y='4' width='112' height='112' rx='28' fill='#f6b800'/><path d='M60 60L11 29Q11 11 29 11H91Q109 11 109 29Z' fill='#2e9e44'/><path d='M60 60L109 29V91Q109 109 91 109Z' fill='#fbc02d'/><path d='M60 60L91 109H29Q11 109 11 91Z' fill='#1e73d8'/><path d='M60 60L29 109Q11 109 11 91V29Z' fill='#e53935'/><g transform='rotate(-12 60 60)'><rect x='29' y='35' width='62' height='62' rx='14' fill='#0005'/><rect x='29' y='29' width='62' height='62' rx='14' fill='#fff' stroke='#241f4a' stroke-width='3'/><circle cx='43' cy='43' r='6' fill='#241f4a'/><circle cx='77' cy='43' r='6' fill='#241f4a'/><circle cx='43' cy='77' r='6' fill='#241f4a'/><circle cx='77' cy='77' r='6' fill='#241f4a'/></g><path d='M70 17L40 66H57L47 104L83 50H64Z' fill='#ffd54a' stroke='#241f4a' stroke-width='4' stroke-linejoin='round'/></svg><text x='160' y='170' font-size='62' textLength='220' lengthAdjust='spacingAndGlyphs' stroke='#fff' stroke-width='9' font-family='Arial Black,system-ui,sans-serif' font-weight='900' text-anchor='middle' stroke-linejoin='round' paint-order='stroke'><tspan fill='#ff5349'>L</tspan><tspan fill='#3fbf58'>U</tspan><tspan fill='#ffd23a'>D</tspan><tspan fill='#3d95f5'>O</tspan></text><path d='M22 182H298L282 201L298 220H22L38 201Z' fill='#f6b800' stroke='#8a5f00' stroke-width='3'/><text x='160' y='210' font-size='25' textLength='218' lengthAdjust='spacingAndGlyphs' fill='#241f4a' font-family='Arial Black,system-ui,sans-serif' font-weight='900' text-anchor='middle' stroke-linejoin='round' paint-order='stroke'>POWER CLASH</text></svg>
 <p>Power Mode Ludo with your friends</p>
-<h2>Play online</h2>
+<h2>Create a room</h2>
 <div class="modes"><button class="mode" data-new="2"><span class="dots"><i style="background:var(--c0)"></i><i style="background:var(--c2)"></i></span><strong>1v1</strong><small>One friend</small></button><button class="mode" data-new="4"><span class="dots"><i style="background:var(--c0)"></i><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i></span><strong>2v2</strong><small>Three friends</small></button></div>
+<h2>Join a room</h2>
+<div id="joinrow"><input id="code" maxlength="6" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button id="joinbtn">Join</button></div>
 <h2>Play on this phone</h2>
 <div class="modes"><button class="mode" data-local="2"><span class="dots"><i style="background:var(--c0)"></i><i style="background:var(--c2)"></i></span><strong>1v1</strong><small>Pass the phone</small></button><button class="mode" data-local="4"><span class="dots"><i style="background:var(--c0)"></i><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i></span><strong>2v2</strong><small>Two teams</small></button></div>
 <details><summary>How to play</summary>
@@ -93,7 +101,8 @@ main{padding-top:46px}
 </details>
 </section>
 <p id="net" role="status"></p>
-<button id="share" hidden>Send invite link</button>
+<div id="room" hidden><small>Room code</small><strong id="roomcode"></strong><button id="share">Share code</button></div>
+<button id="cancel" hidden>Back</button>
 <section id="game" hidden>
 <div id="board"></div>
 <p id="msg" role="status"></p>
@@ -208,7 +217,7 @@ function effects(){
  cube();
  if(S.nid!=lastNote){lastNote=S.nid;$('toast').textContent=S.note;$('toast').dataset.k=S.nk;flash($('toast'),'show')}}
 function render(){
- $('game').hidden=false;$('menu').hidden=true;
+ $('game').hidden=false;$('menu').hidden=true;$('cancel').hidden=true;$('share').hidden=!isHost||S.phase!='wait';
  if(local)me=S.turn;
  const mine=S.turn==me&&S.phase!='wait'&&S.phase!='over',can=mine&&S.phase=='move'?legal():[];
  S.toks.forEach((t,n)=>{
@@ -231,10 +240,11 @@ $('full').onclick=async()=>{const d=document.documentElement;
  try{if(document.fullscreenElement||document.webkitFullscreenElement)await(document.exitFullscreen||document.webkitExitFullscreen).call(document);
  else await(d.requestFullscreen||d.webkitRequestFullscreen).call(d)}
  catch(e){alert('This browser does not allow full screen. On iPhone, use Share, then Add to Home Screen.')}};
-$('home').onclick=()=>{if(confirm('Leave this game?')){history.replaceState(null,'',location.pathname+location.search);location.reload()}};
+$('home').onclick=()=>{if(confirm('Leave this game?')){location.reload()}};
 // ---- connection (through a relay, works on mobile data too) ----
 const net=t=>$('net').textContent=t,rand=()=>Math.random().toString(36).slice(2,12),NOLIB='The online part did not load. Check your internet, turn off any ad blocker and reload.';
-const link=()=>location.href.split('#')[0]+'#'+room;
+const newCode=()=>Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
+const showCode=()=>{$('roomcode').textContent=room;$('room').hidden=false};
 const send=(to,data)=>mq.publish('ludopowerclash/'+room+'/'+to,JSON.stringify(data),{qos:1});
 function sync(){render();if(!local)Object.keys(clients).forEach(u=>send(u,{S,seat:clients[u]}))}
 function relay(inbox,up,got){
@@ -245,8 +255,8 @@ function relay(inbox,up,got){
  mq.on('offline',()=>net('No connection. Trying again…'))}
 function host(n){
  if(!window.mqtt)return net(NOLIB);
- S=fresh(n);me=0;room=rand();net('Creating room…');
- relay('host',()=>{net('Room ready. Keep this page open while you play.');$('share').hidden=false;sync()},d=>{
+ S=fresh(n);me=0;room=newCode();$('menu').hidden=true;$('cancel').hidden=false;net('Creating room…');
+ relay('host',()=>{net('Send this code to your friends. Keep this page open while you play.');showCode();sync()},d=>{
   const uid=String(d.uid);
   if(d.hello){
    if(!(uid in clients)){const seat=S.seats.find(p=>!S.joined.includes(p));if(seat==null){send(uid,{full:1});return}
@@ -256,7 +266,7 @@ function host(n){
    else send(uid,{S,seat:clients[uid]})}
   else if(uid in clients)apply(clients[uid],d.act)})}
 function join(id){
- isHost=false;$('menu').hidden=true;room=id;
+ isHost=false;$('menu').hidden=true;$('cancel').hidden=false;room=id;
  if(!window.mqtt)return net(NOLIB);
  net('Joining…');
  let uid;try{uid=localStorage.lpc||(localStorage.lpc=rand())}catch(e){uid=rand()}
@@ -264,12 +274,15 @@ function join(id){
  const hello=()=>{if(mq.connected)send('host',{uid,hello:1})};
  relay(uid,hello,d=>{heard=Date.now();
   if(d.full){net('This room is full.');return}
-  const now=JSON.stringify(d);net('');if(now==last)return;last=now;S=d.S;me=d.seat;render()});
+  const now=JSON.stringify(d);net('');if(now==last)return;last=now;S=d.S;me=d.seat;showCode();render()});
  let tries=0;
- setInterval(()=>{hello();if(!heard&&++tries>4)net('Still joining… Ask your friend to open the game page and keep it on screen.');
+ setInterval(()=>{hello();if(!heard&&++tries>4)net('No reply yet. Check the code, and ask your friend to keep the game open.');
   else if(heard&&Date.now()-heard>10000)net('Waiting for the host. Ask your friend to keep the game open.')},3000)}
-$('share').onclick=async()=>{const url=link();try{if(navigator.share)await navigator.share({title:'Play Ludo with me',url});else{await navigator.clipboard.writeText(url);net('Link copied.')}}catch(e){net(url)}};
+$('share').onclick=async()=>{const text='Join my Ludo Power Clash room. Code: '+room+' '+location.href.split('#')[0];
+ try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);net('Code copied.')}}catch(e){}};
+$('joinbtn').onclick=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!=6){net('Enter the 6-character code.');return}net('');join(c)};
+$('code').onkeydown=e=>{if(e.key=='Enter')$('joinbtn').onclick()};
+$('cancel').onclick=()=>location.reload();
 document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>host(+b.dataset.new));
 document.querySelectorAll('[data-local]').forEach(b=>b.onclick=()=>{local=true;S=fresh(+b.dataset.local);begin();render()});
-if(location.hash.length>1)join(location.hash.slice(1));
 </script></body></html>
