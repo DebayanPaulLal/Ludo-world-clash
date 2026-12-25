@@ -105,7 +105,7 @@ main{padding-top:46px}
 <footer>Created by <b>Debayan Paul</b></footer>
 </main>
 <div id="toast" role="status"></div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),names=['Red','Green','Yellow','Blue'],icon={double:'',control:'🎯',shield:'🛡️',bonus:''},faces='⚀⚁⚂⚃⚄⚅',label={double:'Double Dice',control:'Dice Control',shield:'Protection Shield',bonus:'Bonus Roll'};
 const track=[],run=(x,y,dx,dy,n)=>{for(let i=0;i<n;i++)track.push([x+dx*i,y+dy*i])};
@@ -118,7 +118,7 @@ track.forEach(([x,y],i)=>{const d=add('cell',x,y);if(safe.includes(i))d.textCont
 home.forEach(r=>r.forEach(([x,y],p)=>add('cell',x,y).style.background=`var(--c${p})`));
 add('').id='mid';
 
-let S,me=null,local=false,isHost=true,peer,hostConn,clients=new Map(),ids=[],els=[];
+let S,me=null,local=false,isHost=true,mq,room,myId,clients={},els=[];
 // ---- rules (run by the host only) ----
 function fresh(n){
  const seats=n==2?[0,2]:[0,1,2,3];
@@ -225,39 +225,49 @@ function render(){
   b.disabled=!(mine&&S.phase=='roll'&&!S.used&&left);
   b.onclick=()=>k=='control'?($('pick').hidden=false):act({a:'power',k});return b}))}
 [1,2,3,4,5,6].forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>act({a:'power',k:'control',v});$('pick').append(b)});
-const act=a=>isHost?apply(local?S.turn:0,a):hostConn.send(a);
+const act=a=>isHost?apply(local?S.turn:0,a):send('host',{uid:myId,act:a});
 $('die').onclick=()=>act({a:'roll'});
 $('full').onclick=async()=>{const d=document.documentElement;
  try{if(document.fullscreenElement||document.webkitFullscreenElement)await(document.exitFullscreen||document.webkitExitFullscreen).call(document);
  else await(d.requestFullscreen||d.webkitRequestFullscreen).call(d)}
  catch(e){alert('This browser does not allow full screen. On iPhone, use Share, then Add to Home Screen.')}};
 $('home').onclick=()=>{if(confirm('Leave this game?')){history.replaceState(null,'',location.pathname+location.search);location.reload()}};
-function sync(){render();clients.forEach((seat,c)=>c.open&&c.send({S,seat}))}
-// ---- connection ----
-const net=t=>$('net').textContent=t;
-const link=()=>location.href.split('#')[0]+'#'+peer.id;
-function makePeer(){const p=new Peer();p.on('disconnected',()=>!p.destroyed&&p.reconnect());p.on('error',e=>net('Connection problem ('+e.type+'). Check the internet and reload.'));return p}
+// ---- connection (through a relay, works on mobile data too) ----
+const net=t=>$('net').textContent=t,rand=()=>Math.random().toString(36).slice(2,12),NOLIB='The online part did not load. Check your internet, turn off any ad blocker and reload.';
+const link=()=>location.href.split('#')[0]+'#'+room;
+const send=(to,data)=>mq.publish('ludopowerclash/'+room+'/'+to,JSON.stringify(data),{qos:1});
+function sync(){render();if(!local)Object.keys(clients).forEach(u=>send(u,{S,seat:clients[u]}))}
+function relay(inbox,up,got){
+ mq=window.mqtt.connect('wss://broker.emqx.io:8084/mqtt',{reconnectPeriod:2000,connectTimeout:10000});
+ mq.on('connect',()=>mq.subscribe('ludopowerclash/'+room+'/'+inbox,{qos:1},up));
+ mq.on('message',(topic,m)=>{let d;try{d=JSON.parse(m.toString())}catch(e){return}if(d)got(d)});
+ mq.on('error',()=>net('Connection problem. Trying again…'));
+ mq.on('offline',()=>net('No connection. Trying again…'))}
 function host(n){
- if(!window.Peer)return net('The online part did not load. Check your internet, turn off any ad blocker and reload.');
- S=fresh(n);me=0;net('Creating room…');peer=makePeer();
- peer.on('open',()=>{net(location.protocol=='file:'?'Upload this file to a web host first, so the link works for friends.':'Keep this page open while you play.');$('share').hidden=false;render()});
- peer.on('connection',c=>c.on('data',d=>{
-  if(d&&d.hello){
-   let seat=ids.indexOf(d.hello);
-   if(seat<0){seat=S.seats.find(p=>!S.joined.includes(p));if(seat==null){c.send({full:1});return}S.joined.push(seat);ids[seat]=d.hello}
-   clients.set(c,seat);
-   if(S.phase=='wait'&&S.joined.length==S.n){begin()}
-   sync()}
-  else if(clients.has(c))apply(clients.get(c),d)}))}
+ if(!window.mqtt)return net(NOLIB);
+ S=fresh(n);me=0;room=rand();net('Creating room…');
+ relay('host',()=>{net('Room ready. Keep this page open while you play.');$('share').hidden=false;sync()},d=>{
+  const uid=String(d.uid);
+  if(d.hello){
+   if(!(uid in clients)){const seat=S.seats.find(p=>!S.joined.includes(p));if(seat==null){send(uid,{full:1});return}
+    S.joined.push(seat);clients[uid]=seat;
+    if(S.phase=='wait'&&S.joined.length==S.n)begin();
+    sync()}
+   else send(uid,{S,seat:clients[uid]})}
+  else if(uid in clients)apply(clients[uid],d.act)})}
 function join(id){
- if(!window.Peer)return net('The online part did not load. Check your internet and reload.');
- isHost=false;$('menu').hidden=true;net('Joining…');
- let uid;try{uid=localStorage.lludo||(localStorage.lludo=String(Math.random()))}catch(e){uid=String(Math.random())}
- peer=makePeer();
- peer.on('open',()=>{hostConn=peer.connect(id,{reliable:true});
-  hostConn.on('open',()=>{net('');hostConn.send({hello:uid})});
-  hostConn.on('data',d=>{if(d.full){net('This room is full.');return}S=d.S;me=d.seat;render()});
-  hostConn.on('close',()=>net('Lost the host. Reload to rejoin.'))})}
+ isHost=false;$('menu').hidden=true;room=id;
+ if(!window.mqtt)return net(NOLIB);
+ net('Joining…');
+ let uid;try{uid=localStorage.lpc||(localStorage.lpc=rand())}catch(e){uid=rand()}
+ myId=uid;let last='',heard=0;
+ const hello=()=>{if(mq.connected)send('host',{uid,hello:1})};
+ relay(uid,hello,d=>{heard=Date.now();
+  if(d.full){net('This room is full.');return}
+  const now=JSON.stringify(d);net('');if(now==last)return;last=now;S=d.S;me=d.seat;render()});
+ let tries=0;
+ setInterval(()=>{hello();if(!heard&&++tries>4)net('Still joining… Ask your friend to open the game page and keep it on screen.');
+  else if(heard&&Date.now()-heard>10000)net('Waiting for the host. Ask your friend to keep the game open.')},3000)}
 $('share').onclick=async()=>{const url=link();try{if(navigator.share)await navigator.share({title:'Play Ludo with me',url});else{await navigator.clipboard.writeText(url);net('Link copied.')}}catch(e){net(url)}};
 document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>host(+b.dataset.new));
 document.querySelectorAll('[data-local]').forEach(b=>b.onclick=()=>{local=true;S=fresh(+b.dataset.local);begin();render()});
